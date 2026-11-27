@@ -8,6 +8,7 @@ const { WebSocketServer } = require('ws');
 const { Media } = require('./media');
 const { Relay } = require('./relay');
 const { fetchLyrics } = require('./lyrics');
+const { fetchCover } = require('./cover');
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const FONT_DIR = path.join(path.dirname(require.resolve('@fontsource-variable/bricolage-grotesque/package.json')), 'files');
@@ -121,8 +122,15 @@ class Hub {
     if (changed) {
       this.watch = { ms: 0, last: t, use: false, raw: -1, stuck: 0 };
       this.track = { key, title: o.title || 'Tanpa judul', artist: o.artist || '', album: o.album || '', app: o.app || '' };
-      this.cover = null; this.lyrics = null;
+      this.cover = null; this.coverFrom = ''; this.thumbNote = ''; this.lyrics = null;
       this.broadcast({ type: 'track', track: this.track });
+      // Windows tidak selalu mengirim sampul (terutama dari browser). Bila 2,5 dtk kemudian masih kosong, cari di internet.
+      clearTimeout(this.coverWait);
+      this.coverWait = setTimeout(async () => {
+        if (this.track?.key !== key || this.cover) return;
+        const b = await fetchCover(o.title, o.artist).catch(() => null);
+        if (b && this.track?.key === key && !this.cover) { this.cover = b; this.coverFrom = 'internet'; this.broadcast({ type: 'cover', key, data: b }); }
+      }, 2500);
       fetchLyrics(o.title, o.artist, o.dur).then((lines) => {
         if (this.track?.key !== key) return;
         this.lyrics = lines;
@@ -130,7 +138,11 @@ class Hub {
       });
     }
     // media.js hanya mengirim thumb bila gambarnya berubah; browser sering memperbarui sampul setelah judul, jadi yang terbaru menang.
-    if (o.thumb && o.thumb !== this.cover) { this.cover = o.thumb; this.broadcast({ type: 'cover', key, data: o.thumb }); }
+    if (o.thumb && o.thumb !== this.cover) { this.cover = o.thumb; this.coverFrom = 'pemutar'; this.broadcast({ type: 'cover', key, data: o.thumb }); }
+    // Catatan sampul untuk diagnosis; hanya berubah bila tick ini benar-benar membaca sampul.
+    if (o.thumb) this.thumbNote = '';
+    else if (o.thumbErr) this.thumbNote = ' · sampul dari pemutar gagal dibaca: ' + String(o.thumbErr).slice(0, 90);
+    else if (o.noThumb) this.thumbNote = ' · pemutar tidak mengirim sampul';
 
     // Beberapa halaman web tidak mengirim waktu lagu ke Windows: pakai stopwatch sendiri sejak lagu mulai.
     const w = this.watch;
@@ -140,9 +152,9 @@ class Hub {
     if (!w.use && (o.dur <= 0 || o.pos > o.dur + 3000 || (w.stuck >= 8 && w.ms > 5000))) w.use = true;
     this.pos = { pos: w.use ? w.ms : o.pos, playing: !!o.playing, dur: o.dur > 0 && o.pos <= o.dur + 3000 ? o.dur : 0 };
     this.broadcast({ type: 'pos', ...this.pos });
-    this.setDiag(`Terbaca dari ${this.appName(o.app)}` + (w.use ? ' · waktu lagu diperkirakan (gunakan tombol penyesuaian lirik)' : ' · waktu lagu akurat') + (o.thumbErr ? ' · sampul gagal dibaca' : ''));
+    this.setDiag(`Terbaca dari ${this.appName(o.app)}` + (w.use ? ' · waktu lagu diperkirakan (gunakan tombol penyesuaian lirik)' : ' · waktu lagu akurat') + (this.thumbNote || '') + (this.coverFrom === 'internet' ? ' · sampul dicari dari internet' : ''));
   }
 
-  stop() { try { this.media?.stop(); this.relay?.stop(); this.wss?.close(); this.server?.close(); } catch {} }
+  stop() { try { clearTimeout(this.coverWait); this.media?.stop(); this.relay?.stop(); this.wss?.close(); this.server?.close(); } catch {} }
 }
 module.exports = { Hub };

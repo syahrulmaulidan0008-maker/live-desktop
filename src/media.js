@@ -58,7 +58,7 @@ while($true){
                 $stale=($n -le 6 -and $prevHash -ne '' -and $h -eq $prevHash)
                 if(-not $stale -and $h -ne $sentHash){$o.thumb=[Convert]::ToBase64String($bytes);$sentHash=$h}
               }
-            }
+            }else{ $o.noThumb=$true }
           }catch{ $o.thumbErr=$_.Exception.Message }
         }
         J $o
