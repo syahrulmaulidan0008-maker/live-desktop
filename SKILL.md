@@ -31,3 +31,4 @@ Semua. Yang sudah diuji di sandbox: server hub, tampilan (Chromium headless, dat
 
 ## Catatan perubahan
 - v1.0: versi pertama (tampilan, SMTC, lirik, relay, build CI).
+- v1.1: perbaikan crash ERR_REQUIRE_ESM: tiktok-live-connector dimuat dengan import() dinamis di src/relay.js (jangan kembali ke require).

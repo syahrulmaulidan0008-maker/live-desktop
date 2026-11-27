@@ -1,7 +1,9 @@
 // Komentar TikTok Live. Satu koneksi, dengan sambung ulang otomatis dan jeda yang makin lama.
 // Ketik "demo" sebagai username untuk komentar palsu (tes tampilan tanpa live).
 const { EventEmitter } = require('events');
-const { TikTokLiveConnection, WebcastEvent, ControlEvent } = require('tiktok-live-connector');
+// tiktok-live-connector adalah ES Module: tidak bisa di-require() di Electron, harus import() dinamis
+let lib;
+const loadLib = () => (lib ||= import('tiktok-live-connector'));
 
 const TEXT_KEYS = ['comment', 'content', 'text', 'message', 'msg'];
 function pickText(d) {
@@ -61,6 +63,10 @@ class Relay extends EventEmitter {
       return;
     }
     this.status('connecting', `Menghubungkan ke @${user}…`);
+    let TikTokLiveConnection, WebcastEvent, ControlEvent;
+    try { ({ TikTokLiveConnection, WebcastEvent, ControlEvent } = await loadLib()); }
+    catch (e) { this.status('error', 'Pustaka TikTok gagal dimuat: ' + String(e?.message || e).slice(0, 80)); return; }
+    if (gen !== this.gen) return;
     const key = process.env.SIGN_API_KEY;
     const conn = (this.conn = new TikTokLiveConnection(user, key ? { signApiKey: key } : {}));
     conn.on(WebcastEvent.CHAT, (d) => {
