@@ -21,6 +21,8 @@ class Hub {
     this.pos = { pos: 0, playing: false, dur: 0 };
     this.status = { state: 'idle', text: 'Isi @username untuk menampilkan komentar' };
     this.misses = 0;
+    this.diag = 'Menunggu pemutar musik…';
+    this.watch = null;
     this.port = 0;
   }
 
@@ -29,7 +31,7 @@ class Hub {
     return '';
   }
   snapshot() {
-    return { type: 'hello', config: { user: this.config.user || '' }, obsUrl: `http://127.0.0.1:${this.port}/?obs=1`, status: this.status, track: this.track, cover: this.cover, lyrics: this.lyrics, pos: this.pos };
+    return { type: 'hello', config: { user: this.config.user || '', offset: this.config.offset || 0 }, diag: this.diag, obsUrl: `http://127.0.0.1:${this.port}/?obs=1`, status: this.status, track: this.track, cover: this.cover, lyrics: this.lyrics, pos: this.pos };
   }
   broadcast(m) {
     const s = JSON.stringify(m);
@@ -70,7 +72,12 @@ class Hub {
           this.config.user = String(m.user || '').replace(/^@/, '').trim();
           this.onConfig?.(this.config);
           this.relay.setUser(this.config.user);
-          this.broadcast({ type: 'config', config: { user: this.config.user } });
+          this.broadcast({ type: 'config', config: { user: this.config.user, offset: this.config.offset || 0 } });
+        }
+        if (m.type === 'setOffset') {
+          this.config.offset = Math.max(-10000, Math.min(10000, Number(m.ms) || 0));
+          this.onConfig?.(this.config);
+          this.broadcast({ type: 'config', config: { user: this.config.user, offset: this.config.offset } });
         }
       });
     });
@@ -82,19 +89,37 @@ class Hub {
 
     this.media = new Media();
     this.media.on('update', (o) => this.onMedia(o));
-    this.media.on('unsupported', () => { this.status = { state: 'error', text: 'Pembaca lagu hanya tersedia di Windows' }; });
+    this.media.on('unsupported', () => this.setDiag('Pembaca lagu hanya tersedia di Windows'));
     this.media.start();
     return this.port;
   }
 
+  setDiag(t) { if (t !== this.diag) { this.diag = t; this.broadcast({ type: 'diag', text: t }); } }
+
+  appName(a = '') {
+    if (/spotify/i.test(a)) return 'Spotify';
+    if (/msedge|edge/i.test(a)) return 'Edge';
+    if (/chrome/i.test(a)) return 'Chrome';
+    if (/firefox/i.test(a)) return 'Firefox';
+    if (/brave/i.test(a)) return 'Brave';
+    if (/opera/i.test(a)) return 'Opera';
+    return a.replace(/\.exe$/i, '') || 'pemutar';
+  }
+
   onMedia(o) {
     if (!o.ok) {
+      if (o.fatal) this.setDiag('Pembaca lagu gagal: ' + o.fatal);
+      else if (o.err) this.setDiag('Galat saat membaca lagu: ' + o.err);
+      else if (o.note) this.setDiag(`${this.appName(o.app)}: ${o.note}`);
+      else if (o.sessions === 0) this.setDiag('Belum ada pemutar media terdeteksi. Putar lagu di Spotify atau YouTube Music.');
       if (++this.misses >= 3 && this.track) { this.track = null; this.cover = null; this.lyrics = null; this.broadcast({ type: 'track', track: null }); }
       return;
     }
     this.misses = 0;
-    const key = `${o.title}|${o.artist}`;
-    if (!this.track || this.track.key !== key) {
+    const t = Date.now(), key = `${o.title}|${o.artist}`;
+    const changed = !this.track || this.track.key !== key;
+    if (changed) {
+      this.watch = { ms: 0, last: t, use: false, raw: -1, stuck: 0 };
       this.track = { key, title: o.title || 'Tanpa judul', artist: o.artist || '', album: o.album || '', app: o.app || '' };
       this.cover = null; this.lyrics = null;
       this.broadcast({ type: 'track', track: this.track });
@@ -105,8 +130,16 @@ class Hub {
       });
     }
     if (o.thumb && !this.cover) { this.cover = o.thumb; this.broadcast({ type: 'cover', key, data: o.thumb }); }
-    this.pos = { pos: o.pos, playing: !!o.playing, dur: o.dur };
+
+    // Beberapa halaman web tidak mengirim waktu lagu ke Windows: pakai stopwatch sendiri sejak lagu mulai.
+    const w = this.watch;
+    if (o.playing) w.ms += Math.min(t - w.last, 2000);
+    w.last = t;
+    w.stuck = o.playing && o.pos === w.raw ? w.stuck + 1 : 0; w.raw = o.pos;
+    if (!w.use && (o.dur <= 0 || o.pos > o.dur + 3000 || (w.stuck >= 8 && w.ms > 5000))) w.use = true;
+    this.pos = { pos: w.use ? w.ms : o.pos, playing: !!o.playing, dur: o.dur > 0 && o.pos <= o.dur + 3000 ? o.dur : 0 };
     this.broadcast({ type: 'pos', ...this.pos });
+    this.setDiag(`Terbaca dari ${this.appName(o.app)}` + (w.use ? ' · waktu lagu diperkirakan (gunakan tombol penyesuaian lirik)' : ' · waktu lagu akurat') + (o.thumbErr ? ' · sampul gagal dibaca' : ''));
   }
 
   stop() { try { this.media?.stop(); this.relay?.stop(); this.wss?.close(); this.server?.close(); } catch {} }

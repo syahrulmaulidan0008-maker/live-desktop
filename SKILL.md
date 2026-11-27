@@ -32,3 +32,4 @@ Semua. Yang sudah diuji di sandbox: server hub, tampilan (Chromium headless, dat
 ## Catatan perubahan
 - v1.0: versi pertama (tampilan, SMTC, lirik, relay, build CI).
 - v1.1: perbaikan crash ERR_REQUIRE_ESM: tiktok-live-connector dimuat dengan import() dinamis di src/relay.js (jangan kembali ke require).
+- v1.3: vinyl selalu tampil di belakang sampul (gaya piringan hitam referensi), gelombang audio 28 batang (pola dari gambar referensi) menggantikan progress bar dan terisi menurut posisi lagu, ikon artis/album/play-pause/penghitung komentar, penyesuaian waktu lirik (+/- 0,5 dtk). Pembaca lagu (`src/media.js`) diperkuat: thumbnail dalam try/catch sendiri, nilai posisi/durasi dibatasi (cast [int] bisa overflow dan membuat seluruh pembacaan gagal), timeout 4 dtk, galat dikirim ke UI. Hub memakai stopwatch sendiri bila browser tidak mengirim waktu lagu. Status pembaca lagu terlihat di Pengaturan.

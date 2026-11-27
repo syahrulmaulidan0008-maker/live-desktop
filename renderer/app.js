@@ -8,7 +8,10 @@ document.body.classList.toggle('obs', q.has('obs'));
 const stage = $('#stage'), pill = $('#pill'), pillText = $('#pillText');
 const titleEl = $('#title'), artistEl = $('#artist'), vinyl = $('#vinyl'), disc = $('#disc'), label = $('#label');
 const coverImg = $('#coverImg'), lyr = $('#lyrics'), lyrIn = $('#lyrIn'), lyrNote = $('#lyrNote');
-const box = $('#comments'), barFill = $('#barFill'), tCur = $('#tCur'), tEnd = $('#tEnd');
+const box = $('#comments'), tCur = $('#tCur'), tEnd = $('#tEnd'), wave = $('#wave');
+const albumEl = $('#album'), albWrap = $('#albWrap'), cntEl = $('#cnt'), diagEl = $('#diag'), oVal = $('#oVal');
+const IDLE_HINT = 'Putar lagu di Spotify atau YouTube Music';
+let diag = '', count = 0;
 
 /* ================= koneksi ke hub lokal ================= */
 let ws, cfg = { user: '' }, firstHello = true;
@@ -23,23 +26,30 @@ const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 function onMsg(m) {
   switch (m.type) {
     case 'hello':
-      cfg = m.config; $('#obsUrl').value = m.obsUrl; setStatus(m.status);
+      cfg = m.config; $('#obsUrl').value = m.obsUrl; setStatus(m.status); setDiag(m.diag); showOffset();
       setTrack(m.track, true);
       if (m.cover) setCover(m.cover);
       if (m.lyrics) setLyrics(m.lyrics);
       if (m.pos) onPos(m.pos);
       if (firstHello && !cfg.user && desk) setTimeout(() => openSheet(), 700);
       firstHello = false; break;
-    case 'config': cfg = m.config; break;
+    case 'config': if (m.config.user !== cfg.user) { count = 0; cntEl.textContent = '0'; } cfg = m.config; showOffset(); break;
+    case 'diag': setDiag(m.text); break;
     case 'status': setStatus(m.status); break;
     case 'track': setTrack(m.track); break;
     case 'cover': setCover(m.data); break;
     case 'lyrics': setLyrics(m.lines); break;
     case 'pos': onPos(m); break;
-    case 'comment': pending.push(m); if (pending.length > 8) pending.shift(); break;
+    case 'comment': cntEl.textContent = fmtCount(++count); pending.push(m); if (pending.length > 8) pending.shift(); break;
   }
 }
 
+const fmtCount = (n) => (n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.', ',') + 'rb' : String(n));
+function setDiag(t) {
+  diag = t || ''; diagEl.textContent = diag || 'Menunggu pemutar musik…';
+  if (!track) artistEl.textContent = /gagal|galat/i.test(diag) ? diag : IDLE_HINT;
+}
+function showOffset() { const ms = cfg.offset || 0; oVal.textContent = (ms > 0 ? '+' : ms < 0 ? '−' : '') + (Math.abs(ms) / 1000).toFixed(1).replace('.', ',') + ' dtk'; }
 function setStatus(s) { pill.dataset.state = s.state; pillText.textContent = s.text; }
 
 /* ================= warna dari sampul ================= */
@@ -96,13 +106,14 @@ function setTrack(t, instant) {
   stage.classList.toggle('idle', !t);
   if (!t) {
     titleEl.textContent = 'Belum ada lagu';
-    artistEl.textContent = 'Putar lagu di Spotify atau YouTube Music';
+    artistEl.textContent = /gagal|galat/i.test(diag) ? diag : IDLE_HINT; albWrap.classList.add('none');
     coverImg.classList.remove('in'); label.style.backgroundImage = '';
-    vinyl.classList.remove('out'); setLyrics(null, 'Lirik muncul di sini, ikut waktu lagu.');
+    setLyrics(null, 'Lirik muncul di sini, ikut waktu lagu.');
     setBackground('', DEF); clock.playing = false; stage.classList.remove('playing');
     return;
   }
-  titleEl.textContent = t.title; artistEl.textContent = t.artist || ' ';
+  titleEl.textContent = t.title; artistEl.textContent = t.artist || 'Artis tidak diketahui';
+  albumEl.textContent = t.album || ''; albWrap.classList.toggle('none', !t.album || t.album === t.title);
   coverImg.classList.remove('in');
   setLyrics(null, 'Mencari lirik…');
   vinyl.classList.remove('out');
@@ -124,6 +135,7 @@ function setCover(b64) {
 const clock = { pos: 0, t0: 0, playing: false, dur: 0, init: false };
 const now = () => performance.now();
 const curPos = () => clock.pos + (clock.playing ? now() - clock.t0 : 0);
+const lyricPos = () => curPos() + (cfg.offset || 0);
 function onPos(p) {
   const pred = curPos();
   if (!clock.init || clock.playing !== p.playing || Math.abs(pred - p.pos) > 350) { clock.pos = p.pos; clock.t0 = now(); }
@@ -176,19 +188,37 @@ function place() {
 }
 addEventListener('resize', place);
 
+/* ================= gelombang audio (pola dari gambar referensi) ================= */
+const PAT = [.31, .72, .58, .31, 1, .62, .48, .31, .48, .62, 1, .58, .31, .31];
+const bars = Array.from({ length: 28 }, (_, i) => {
+  const el = document.createElement('i'); wave.appendChild(el);
+  return { el, base: PAT[i % PAT.length], sp: 2.2 + (i * 37 % 11) * .28, ph: i * 1.7, lit: false };
+});
+let lvl = 0;
+function drawWave(t, pos) {
+  lvl += ((clock.playing ? 1 : 0) - lvl) * .08;
+  const frac = clock.dur > 0 ? Math.min(1, pos / clock.dur) : 1, sec = t / 1000;
+  bars.forEach((b, i) => {
+    const pulse = .5 + .5 * Math.sin(sec * b.sp + b.ph);
+    b.el.style.transform = `scaleY(${(b.base * (.5 + lvl * .5 * (.35 + .65 * pulse))).toFixed(3)})`;
+    const lit = (i + .5) / bars.length <= frac;
+    if (lit !== b.lit) { b.lit = lit; b.el.classList.toggle('lit', lit); }
+  });
+}
+
 /* ================= animasi per frame ================= */
 let ang = 0, vel = 0, last = now(), lastSec = -1;
 function frame() {
   const t = now(), dt = Math.min(.1, (t - last) / 1000); last = t;
-  const pos = curPos();
+  const pos = curPos(), lp = lyricPos();
 
   if (lines.length) {
-    const idx = findIdx(pos);
+    const idx = findIdx(lp);
     if (idx !== cur) { cur = idx; paintLines(); place(); }
     if (cur >= 0) {
       const L = lines[cur], nxt = lines[cur + 1];
       const span = Math.min((nxt ? nxt.t : L.t + 5000) - L.t, 700 + L.text.length * 95);
-      const frac = (pos - L.t) / (span * .92);
+      const frac = (lp - L.t) / (span * .92);
       let n = 0; while (n < L.words.length && L.words[n].fr <= frac) n++;
       if (n !== L.hit) { L.words.forEach((w, k) => w.s.classList.toggle('hit', k < n)); L.hit = n; }
     }
@@ -199,9 +229,9 @@ function frame() {
   ang = (ang + vel * dt) % 360;
   disc.style.transform = `rotate(${ang.toFixed(2)}deg)`;
 
-  if (clock.dur > 0) barFill.style.width = Math.min(100, pos / clock.dur * 100).toFixed(2) + '%';
+  drawWave(t, pos);
   const sec = Math.floor(pos / 1000);
-  if (sec !== lastSec) { lastSec = sec; tCur.textContent = fmt(pos); tEnd.textContent = fmt(clock.dur); }
+  if (sec !== lastSec) { lastSec = sec; tCur.textContent = fmt(pos); tEnd.textContent = clock.dur > 0 ? fmt(clock.dur) : '--:--'; }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -267,6 +297,10 @@ if (desk) {
   $('#bMin').onclick = () => desk.minimize(); $('#bClose').onclick = () => desk.close();
   $('#bRatio').onclick = () => { desk.ratio(); closeSheet(); }; $('#bFull').onclick = () => { desk.fullscreen(); closeSheet(); };
 }
+
+setTimeout(() => vinyl.classList.add('out'), 500);
+const bump = (d) => send({ type: 'setOffset', ms: (cfg.offset || 0) + d });
+$('#oPlus').onclick = () => bump(500); $('#oMinus').onclick = () => bump(-500);
 
 connect();
 })();

@@ -18,6 +18,7 @@
       <button class="pill" id="pill" data-state="idle" title="Pengaturan">
         <i class="dot"></i><span id="pillText">Isi @username untuk menampilkan komentar</span>
       </button>
+      <div class="chip" title="Komentar masuk"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 012 2v8a2 2 0 01-2 2h-7l-4.500 3.500V17H5a2 2 0 01-2-2V7a2 2 0 012-2z"/></svg><span id="cnt">0</span></div>
     </div>
 
     <section class="art" id="art">
@@ -31,12 +32,20 @@
     </section>
 
     <section class="meta">
-      <div class="row">
-        <h1 id="title">Belum ada lagu</h1>
-        <div class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <h1 id="title">Belum ada lagu</h1>
+      <p class="sub">
+        <svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.600"/><path d="M5 20c.8-3.600 3.600-5.500 7-5.500s6.200 1.900 7 5.500"/></svg><span id="artist" class="a">Putar lagu di Spotify atau YouTube Music</span>
+        <span class="alb" id="albWrap"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="2.600"/></svg><span id="album"></span></span>
+      </p>
+      <div class="prog">
+        <span class="pp" aria-hidden="true">
+          <svg class="pl" viewBox="0 0 24 24"><path d="M8 5.500v13l11-6.500z"/></svg>
+          <svg class="pa" viewBox="0 0 24 24"><path d="M7.500 5.500h3.200v13H7.500zM13.300 5.500h3.200v13h-3.200z"/></svg>
+        </span>
+        <span id="tCur">0:00</span>
+        <div class="wave" id="wave" aria-hidden="true"></div>
+        <span id="tEnd">0:00</span>
       </div>
-      <p id="artist">Putar lagu di Spotify atau YouTube Music</p>
-      <div class="prog"><span id="tCur">0:00</span><div class="bar"><b id="barFill"></b></div><span id="tEnd">0:00</span></div>
     </section>
 
     <section class="lyrics" id="lyrics">
@@ -73,6 +82,17 @@
         <span>Tampilkan di OBS atau TikTok Live Studio</span>
         <div class="copy"><input id="obsUrl" readonly><button type="button" id="bCopy">Salin</button></div>
         <em>Tambah sumber Browser, tempel alamat ini, lalu atur ukuran 1080 × 1920.</em>
+      </div>
+
+      <div class="field">
+        <span>Penyesuaian waktu lirik</span>
+        <div class="step"><button type="button" id="oMinus">−</button><output id="oVal">0,0 dtk</output><button type="button" id="oPlus">+</button></div>
+        <em>Tekan + bila lirik terasa telat, − bila terlalu cepat.</em>
+      </div>
+
+      <div class="field">
+        <span>Pembaca lagu</span>
+        <em class="diag" id="diag">Menunggu pemutar musik…</em>
       </div>
 
       <div class="tools app-only">

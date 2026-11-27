@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
   cfgFile = path.join(app.getPath('userData'), 'config.json');
   loadCfg();
   powerSaveBlocker.start('prevent-display-sleep');     // layar tidak mati saat live
-  hub = new Hub({ staticDir: path.join(__dirname, 'renderer'), config: { user: cfg.user || '' }, onConfig: (c) => { cfg.user = c.user; saveCfg(); } });
+  hub = new Hub({ staticDir: path.join(__dirname, 'renderer'), config: { user: cfg.user || '', offset: cfg.offset || 0 }, onConfig: (c) => { cfg.user = c.user; cfg.offset = c.offset || 0; saveCfg(); } });
   await hub.start(8787);
   await createWindow();
 
