@@ -37,7 +37,7 @@ function onMsg(m) {
     case 'diag': setDiag(m.text); break;
     case 'status': setStatus(m.status); break;
     case 'track': setTrack(m.track); break;
-    case 'cover': setCover(m.data); break;
+    case 'cover': setCover(m.data, m.key); break;
     case 'lyrics': setLyrics(m.lines); break;
     case 'pos': onPos(m); break;
     case 'comment': cntEl.textContent = fmtCount(++count); pending.push(m); if (pending.length > 8) pending.shift(); break;
@@ -99,7 +99,7 @@ async function setBackground(src, pal) {
 setBackground('', DEF);
 
 /* ================= lagu + sampul ================= */
-let track = null, coverTimer;
+let track = null, coverTimer, curCover = '', coverSeq = 0;
 function setTrack(t, instant) {
   clearTimeout(coverTimer);
   track = t;
@@ -107,23 +107,27 @@ function setTrack(t, instant) {
   if (!t) {
     titleEl.textContent = 'Belum ada lagu';
     artistEl.textContent = /gagal|galat/i.test(diag) ? diag : IDLE_HINT; albWrap.classList.add('none');
-    coverImg.classList.remove('in'); label.style.backgroundImage = '';
+    coverImg.classList.remove('in'); label.style.backgroundImage = ''; curCover = ''; coverSeq++;
     setLyrics(null, 'Lirik muncul di sini, ikut waktu lagu.');
     setBackground('', DEF); clock.playing = false; stage.classList.remove('playing');
     return;
   }
   titleEl.textContent = t.title; artistEl.textContent = t.artist || 'Artis tidak diketahui';
   albumEl.textContent = t.album || ''; albWrap.classList.toggle('none', !t.album || t.album === t.title);
-  coverImg.classList.remove('in');
+  coverImg.classList.remove('in'); label.style.backgroundImage = ''; curCover = ''; coverSeq++;   // sampul lagu lama jangan tersisa di label piringan
   setLyrics(null, 'Mencari lirik…');
   vinyl.classList.remove('out');
   setTimeout(() => vinyl.classList.add('out'), instant ? 50 : 700);
   coverTimer = setTimeout(() => setBackground('', DEF), 5000);   // sampul tidak datang: pakai warna bawaan
 }
-function setCover(b64) {
-  clearTimeout(coverTimer);
-  const url = 'data:image/jpeg;base64,' + b64, im = new Image();
+const coverMime = (b) => (b.startsWith('iVBOR') ? 'image/png' : b.startsWith('UklGR') ? 'image/webp' : 'image/jpeg');
+function setCover(b64, key) {
+  if (!b64 || b64 === curCover) return;                      // gambar sama: tidak perlu diganti
+  if (key && track && key !== track.key) return;             // sampul milik lagu lain
+  const my = ++coverSeq, url = `data:${coverMime(b64)};base64,` + b64, im = new Image();
   im.onload = () => {
+    if (my !== coverSeq) return;                             // sudah ganti lagu / ada sampul lebih baru
+    clearTimeout(coverTimer); curCover = b64;
     coverImg.src = url; requestAnimationFrame(() => coverImg.classList.add('in'));
     label.style.backgroundImage = `url(${url})`;
     setBackground(url, palette(im));

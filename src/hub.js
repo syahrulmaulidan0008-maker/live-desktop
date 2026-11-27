@@ -129,7 +129,8 @@ class Hub {
         this.broadcast({ type: 'lyrics', key, lines });
       });
     }
-    if (o.thumb && !this.cover) { this.cover = o.thumb; this.broadcast({ type: 'cover', key, data: o.thumb }); }
+    // media.js hanya mengirim thumb bila gambarnya berubah; browser sering memperbarui sampul setelah judul, jadi yang terbaru menang.
+    if (o.thumb && o.thumb !== this.cover) { this.cover = o.thumb; this.broadcast({ type: 'cover', key, data: o.thumb }); }
 
     // Beberapa halaman web tidak mengirim waktu lagu ke Windows: pakai stopwatch sendiri sejak lagu mulai.
     const w = this.watch;

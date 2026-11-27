@@ -18,7 +18,7 @@ try{
   $st=[Windows.Storage.Streams.IRandomAccessStreamWithContentType]
   $mgr=Aw ($mt::RequestAsync()) $mt
 }catch{ J @{ok=$false;fatal=$_.Exception.Message}; exit 1 }
-$last='';$need=$false;$n=0
+$last='';$n=0;$sentHash='';$prevHash=''
 while($true){
   try{
     $list=@($mgr.GetSessions())
@@ -40,19 +40,26 @@ while($true){
         $dur=[Math]::Min([Math]::Max(0,$dur),360000000)
         $key=$p.Title+'|'+$p.Artist
         $o=[ordered]@{ok=$true;title=$p.Title;artist=$p.Artist;album=$p.AlbumTitle;playing=$playing;pos=[int]$pos;dur=[int]$dur;app=$s.SourceAppUserModelId;sessions=$list.Count}
-        if($key -ne $last){$last=$key;$need=$true;$n=0}
-        if($need){
-          $n++
+        if($key -ne $last){$last=$key;$n=0;$prevHash=$sentHash;$sentHash=''}
+        $n++
+        # Browser sering mengganti judul dulu, sampul menyusul. Baca ulang sampul tiap tick selama ~10 dtk setelah ganti lagu,
+        # lalu tiap ~5 dtk, dan kirim hanya bila gambarnya berubah. Beberapa detik pertama, gambar yang sama dengan lagu
+        # sebelumnya dianggap basi (belum diperbarui browser) dan ditunda.
+        if($n -le 20 -or ($n % 10) -eq 0){
           try{
             if($p.Thumbnail){
               $r=Aw ($p.Thumbnail.OpenReadAsync()) $st
               $rs=[System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($r)
               $ms=New-Object IO.MemoryStream
               $rs.CopyTo($ms)
-              if($ms.Length -gt 0){$o.thumb=[Convert]::ToBase64String($ms.ToArray());$need=$false}
+              $bytes=$ms.ToArray()
+              if($bytes.Length -gt 0){
+                $h=[BitConverter]::ToString([System.Security.Cryptography.SHA1]::Create().ComputeHash($bytes))
+                $stale=($n -le 6 -and $prevHash -ne '' -and $h -eq $prevHash)
+                if(-not $stale -and $h -ne $sentHash){$o.thumb=[Convert]::ToBase64String($bytes);$sentHash=$h}
+              }
             }
           }catch{ $o.thumbErr=$_.Exception.Message }
-          if($n -gt 8){$need=$false}
         }
         J $o
       }
