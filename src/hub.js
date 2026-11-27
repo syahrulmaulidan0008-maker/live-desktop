@@ -1,0 +1,114 @@
+// Server lokal: menyajikan tampilan (jendela aplikasi dan Browser Source OBS memakai halaman yang sama)
+// dan menyiarkan lagu, lirik, posisi, serta komentar lewat WebSocket.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { WebSocketServer } = require('ws');
+const { Media } = require('./media');
+const { Relay } = require('./relay');
+const { fetchLyrics } = require('./lyrics');
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const FONT_DIR = path.join(path.dirname(require.resolve('@fontsource-variable/bricolage-grotesque/package.json')), 'files');
+
+class Hub {
+  constructor({ staticDir, config, onConfig }) {
+    this.staticDir = staticDir;
+    this.config = config;
+    this.onConfig = onConfig;
+    this.track = null; this.cover = null; this.lyrics = null;
+    this.pos = { pos: 0, playing: false, dur: 0 };
+    this.status = { state: 'idle', text: 'Isi @username untuk menampilkan komentar' };
+    this.misses = 0;
+    this.port = 0;
+  }
+
+  lanUrl() {
+    for (const l of Object.values(os.networkInterfaces())) for (const n of l || []) if (n.family === 'IPv4' && !n.internal) return `http://${n.address}:${this.port}/?obs=1`;
+    return '';
+  }
+  snapshot() {
+    return { type: 'hello', config: { user: this.config.user || '' }, obsUrl: `http://127.0.0.1:${this.port}/?obs=1`, status: this.status, track: this.track, cover: this.cover, lyrics: this.lyrics, pos: this.pos };
+  }
+  broadcast(m) {
+    const s = JSON.stringify(m);
+    this.wss?.clients.forEach((c) => c.readyState === 1 && c.send(s));
+  }
+
+  serve(req, res) {
+    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (p === '/') p = '/index.html';
+    let file;
+    if (p.startsWith('/fonts/')) file = path.join(FONT_DIR, path.basename(p));
+    else file = path.join(this.staticDir, path.normalize(p).replace(/^(\.\.[\/\\])+/, ''));
+    if (!file.startsWith(this.staticDir) && !file.startsWith(FONT_DIR)) { res.writeHead(403); return res.end(); }
+    fs.readFile(file, (e, buf) => {
+      if (e) { res.writeHead(404); return res.end('Tidak ditemukan'); }
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+      res.end(buf);
+    });
+  }
+
+  async start(port = 8787) {
+    this.server = http.createServer((q, r) => this.serve(q, r));
+    for (let i = 0; i < 20; i++) {
+      try {
+        await new Promise((ok, no) => { this.server.once('error', no); this.server.listen(port + i, '0.0.0.0', () => { this.server.off('error', no); ok(); }); });
+        this.port = port + i; break;
+      } catch (e) { if (e.code !== 'EADDRINUSE') throw e; }
+    }
+    if (!this.port) throw new Error('Tidak ada port kosong');
+
+    this.wss = new WebSocketServer({ server: this.server, path: '/ws' });
+    this.wss.on('connection', (ws) => {
+      ws.on('error', () => {});
+      ws.send(JSON.stringify(this.snapshot()));
+      ws.on('message', (raw) => {
+        let m; try { m = JSON.parse(raw); } catch { return; }
+        if (m.type === 'setUser') {
+          this.config.user = String(m.user || '').replace(/^@/, '').trim();
+          this.onConfig?.(this.config);
+          this.relay.setUser(this.config.user);
+          this.broadcast({ type: 'config', config: { user: this.config.user } });
+        }
+      });
+    });
+
+    this.relay = new Relay();
+    this.relay.on('status', (s) => { this.status = s; this.broadcast({ type: 'status', status: s }); });
+    this.relay.on('comment', (c) => this.broadcast({ type: 'comment', ...c }));
+    this.relay.setUser(this.config.user);
+
+    this.media = new Media();
+    this.media.on('update', (o) => this.onMedia(o));
+    this.media.on('unsupported', () => { this.status = { state: 'error', text: 'Pembaca lagu hanya tersedia di Windows' }; });
+    this.media.start();
+    return this.port;
+  }
+
+  onMedia(o) {
+    if (!o.ok) {
+      if (++this.misses >= 3 && this.track) { this.track = null; this.cover = null; this.lyrics = null; this.broadcast({ type: 'track', track: null }); }
+      return;
+    }
+    this.misses = 0;
+    const key = `${o.title}|${o.artist}`;
+    if (!this.track || this.track.key !== key) {
+      this.track = { key, title: o.title || 'Tanpa judul', artist: o.artist || '', album: o.album || '', app: o.app || '' };
+      this.cover = null; this.lyrics = null;
+      this.broadcast({ type: 'track', track: this.track });
+      fetchLyrics(o.title, o.artist, o.dur).then((lines) => {
+        if (this.track?.key !== key) return;
+        this.lyrics = lines;
+        this.broadcast({ type: 'lyrics', key, lines });
+      });
+    }
+    if (o.thumb && !this.cover) { this.cover = o.thumb; this.broadcast({ type: 'cover', key, data: o.thumb }); }
+    this.pos = { pos: o.pos, playing: !!o.playing, dur: o.dur };
+    this.broadcast({ type: 'pos', ...this.pos });
+  }
+
+  stop() { try { this.media?.stop(); this.relay?.stop(); this.wss?.close(); this.server?.close(); } catch {} }
+}
+module.exports = { Hub };

@@ -1,0 +1,38 @@
+{
+  "name": "live-desktop",
+  "productName": "Live Desktop",
+  "version": "1.0.0",
+  "description": "Pemutar musik sinkron untuk TikTok Live: lirik, vinyl, dan komentar live.",
+  "main": "main.js",
+  "author": "Live Desktop",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable --publish never"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.1.0",
+    "tiktok-live-connector": "^2.5.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.layar.livedesktop",
+    "productName": "Live Desktop",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "src/**/*", "renderer/**/*", "build/icon.png", "package.json"],
+    "win": {
+      "icon": "build/icon.png",
+      "target": ["nsis", "portable"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Live-Desktop-Setup-${version}.${ext}"
+    },
+    "portable": { "artifactName": "Live-Desktop-Portable-${version}.${ext}" }
+  }
+}

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Desktop</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="bgs" aria-hidden="true">
+    <div class="bg"><div class="grad"></div><img alt=""><div class="shine"></div></div>
+    <div class="bg"><div class="grad"></div><img alt=""><div class="shine"></div></div>
+    <div class="shade"></div>
+  </div>
+
+  <main class="stage idle" id="stage">
+    <div class="topline">
+      <button class="pill" id="pill" data-state="idle" title="Pengaturan">
+        <i class="dot"></i><span id="pillText">Isi @username untuk menampilkan komentar</span>
+      </button>
+    </div>
+
+    <section class="art" id="art">
+      <div class="vinyl" id="vinyl">
+        <div class="disc" id="disc"><div class="label" id="label"></div></div>
+      </div>
+      <div class="cover" id="cover">
+        <svg class="ph" viewBox="0 0 48 48" aria-hidden="true"><path d="M20 33.5V15l16-4v18.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15.5" cy="34" r="4.5" fill="currentColor"/><circle cx="31.5" cy="30" r="4.5" fill="currentColor"/></svg>
+        <img id="coverImg" alt="">
+      </div>
+    </section>
+
+    <section class="meta">
+      <div class="row">
+        <h1 id="title">Belum ada lagu</h1>
+        <div class="eq" id="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <p id="artist">Putar lagu di Spotify atau YouTube Music</p>
+      <div class="prog"><span id="tCur">0:00</span><div class="bar"><b id="barFill"></b></div><span id="tEnd">0:00</span></div>
+    </section>
+
+    <section class="lyrics" id="lyrics">
+      <div class="lyr-in" id="lyrIn"></div>
+      <p class="lyr-note" id="lyrNote">Lirik muncul di sini, ikut waktu lagu.</p>
+    </section>
+
+    <section class="comments" id="comments" aria-live="polite"></section>
+  </main>
+
+  <header class="chrome" id="chrome">
+    <div class="drag"></div>
+    <div class="btns">
+      <button id="bPin" class="app-only" title="Selalu di atas jendela lain"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6zM12 13v7"/></svg></button>
+      <button id="bGear" title="Pengaturan"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.200"/><circle cx="8" cy="17" r="2.200"/></svg></button>
+      <button id="bMin" class="app-only" title="Kecilkan"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+      <button id="bClose" class="app-only close" title="Tutup"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+    </div>
+  </header>
+
+  <div class="sheet-wrap" id="sheetWrap" hidden>
+    <div class="scrim" id="scrim"></div>
+    <form class="sheet" id="sheet" autocomplete="off">
+      <h2>Pengaturan</h2>
+
+      <label class="field">
+        <span>Username TikTok yang sedang live</span>
+        <div class="input"><b>@</b><input id="user" type="text" spellcheck="false" placeholder="contoh: namakamu"></div>
+        <em>Ketik <u>demo</u> untuk mencoba tampilan dengan komentar palsu.</em>
+      </label>
+      <button class="primary" type="submit" id="bSave">Sambungkan</button>
+
+      <div class="field">
+        <span>Tampilkan di OBS atau TikTok Live Studio</span>
+        <div class="copy"><input id="obsUrl" readonly><button type="button" id="bCopy">Salin</button></div>
+        <em>Tambah sumber Browser, tempel alamat ini, lalu atur ukuran 1080 × 1920.</em>
+      </div>
+
+      <div class="tools app-only">
+        <button type="button" id="bRatio">Ukuran 9:16</button>
+        <button type="button" id="bFull">Layar penuh</button>
+      </div>
+      <button type="button" class="ghost" id="bDone">Selesai</button>
+    </form>
+  </div>
+
+<script src="app.js"></script>
+</body>
+</html>
